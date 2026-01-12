@@ -109,9 +109,14 @@
                         <h4 class="text-white">
                             <i class="fas fa-question-circle"></i> Savollar
                         </h4>
-                        <button type="button" class="btn btn-success btn-sm" id="addQuestionBtn">
-                            <i class="fas fa-plus"></i> Savol qo'shish
-                        </button>
+                        <div>
+                            <button type="button" class="btn btn-warning btn-sm me-2" id="shuffleQuestionsBtn" title="Savollarni aralashtirish">
+                                <i class="fas fa-random"></i> Savollarni aralashtirish
+                            </button>
+                            <button type="button" class="btn btn-success btn-sm" id="addQuestionBtn">
+                                <i class="fas fa-plus"></i> Savol qo'shish
+                            </button>
+                        </div>
                     </div>
                     
                     <div id="questionsContainer">
@@ -149,6 +154,18 @@
                     <label class="form-label text-white">Savol matni</label>
                     <textarea class="form-control glass-input" name="question_text[]" rows="3" required></textarea>
                 </div>
+                <div class="mb-3">
+                    <label class="form-label text-white">
+                        <i class="fas fa-image"></i> Savol rasmi (ixtiyoriy)
+                    </label>
+                    <input type="file" class="form-control glass-input question-image-input" accept="image/*" name="question_image[]">
+                    <div class="question-image-preview mt-2" style="display: none;">
+                        <img src="" alt="Rasm ko'rinishi" class="img-thumbnail" style="max-width: 300px; max-height: 200px;">
+                        <button type="button" class="btn btn-sm btn-danger mt-2 remove-image">
+                            <i class="fas fa-times"></i> Rasmini o'chirish
+                        </button>
+                    </div>
+                </div>
             </div>
             <div class="col-md-2">
                 <div class="mb-3">
@@ -170,7 +187,12 @@
         
         <div class="choices-container">
             <div class="mb-3">
-                <label class="form-label text-white">Javob variantlari</label>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <label class="form-label text-white mb-0">Javob variantlari</label>
+                    <button type="button" class="btn btn-outline-warning btn-sm shuffle-choices-btn" title="Variantlarni aralashtirish">
+                        <i class="fas fa-random"></i> Aralashtirish
+                    </button>
+                </div>
                 <div class="choice-items">
                     <div class="choice-item d-flex align-items-center mb-2">
                         <input type="radio" class="form-check-input me-2" name="correct_choice_1" value="0">
@@ -201,6 +223,11 @@ document.addEventListener('DOMContentLoaded', function() {
     // Savol qo'shish tugmasi
     document.getElementById('addQuestionBtn').addEventListener('click', function() {
         addQuestion();
+    });
+    
+    // Savollarni aralashtirish tugmasi
+    document.getElementById('shuffleQuestionsBtn').addEventListener('click', function() {
+        shuffleQuestions();
     });
     
     // Birinchi savolni qo'shish
@@ -235,13 +262,49 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         
         // Savol turini o'zgartirish
-        clone.querySelector('.question-type').addEventListener('change', function() {
+        const questionTypeSelect = clone.querySelector('.question-type');
+        questionTypeSelect.addEventListener('change', function() {
             toggleChoicesContainer(this);
+            updateChoiceInputs(this);
         });
+        
+        // Dastlabki holatni sozlash
+        updateChoiceInputs(questionTypeSelect);
         
         // Variant qo'shish tugmasi
         clone.querySelector('.add-choice').addEventListener('click', function() {
             addChoice(this);
+        });
+        
+        // Variantlarni aralashtirish tugmasi
+        const shuffleChoicesBtn = clone.querySelector('.shuffle-choices-btn');
+        if (shuffleChoicesBtn) {
+            shuffleChoicesBtn.addEventListener('click', function() {
+                shuffleChoices(this);
+            });
+        }
+        
+        // Rasm yuklash funksiyasi
+        const imageInput = clone.querySelector('.question-image-input');
+        const imagePreview = clone.querySelector('.question-image-preview');
+        const removeImageBtn = clone.querySelector('.remove-image');
+        
+        imageInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    imagePreview.querySelector('img').src = e.target.result;
+                    imagePreview.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        removeImageBtn.addEventListener('click', function() {
+            imageInput.value = '';
+            imagePreview.style.display = 'none';
+            imagePreview.querySelector('img').src = '';
         });
         
         document.getElementById('questionsContainer').appendChild(clone);
@@ -256,14 +319,57 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     
+    function updateChoiceInputs(select) {
+        const questionItem = select.closest('.question-item');
+        const choiceItems = questionItem.querySelectorAll('.choice-item');
+        const questionType = select.value;
+        const questionNum = questionItem.querySelector('.question-number').textContent;
+        
+        choiceItems.forEach((item, index) => {
+            const radioInput = item.querySelector('input[type="radio"]');
+            const checkboxInput = item.querySelector('input[type="checkbox"]');
+            
+            if (questionType === 'multiple_choice') {
+                // Multiple choice uchun checkbox
+                if (radioInput) {
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.className = 'form-check-input me-2';
+                    checkbox.name = `correct_choice_${questionNum}_${index}`;
+                    checkbox.value = 'on';
+                    radioInput.replaceWith(checkbox);
+                }
+            } else if (questionType === 'single_choice') {
+                // Single choice uchun radio
+                if (checkboxInput) {
+                    const radio = document.createElement('input');
+                    radio.type = 'radio';
+                    radio.className = 'form-check-input me-2';
+                    radio.name = `correct_choice_${questionNum}`;
+                    radio.value = index.toString();
+                    checkboxInput.replaceWith(radio);
+                }
+            }
+        });
+    }
+    
     function addChoice(button) {
         const choiceItems = button.parentElement.querySelector('.choice-items');
         const choiceCount = choiceItems.children.length;
-        const questionNum = button.closest('.question-item').querySelector('.question-number').textContent;
+        const questionItem = button.closest('.question-item');
+        const questionNum = questionItem.querySelector('.question-number').textContent;
+        const questionType = questionItem.querySelector('.question-type').value;
+        
+        // Input turini aniqlash
+        const inputType = questionType === 'multiple_choice' ? 'checkbox' : 'radio';
+        const inputName = questionType === 'multiple_choice' 
+            ? `correct_choice_${questionNum}_${choiceCount}`
+            : `correct_choice_${questionNum}`;
+        const inputValue = questionType === 'multiple_choice' ? 'on' : choiceCount.toString();
         
         const choiceHtml = `
             <div class="choice-item d-flex align-items-center mb-2">
-                <input type="radio" class="form-check-input me-2" name="correct_choice_${questionNum}" value="${choiceCount}">
+                <input type="${inputType}" class="form-check-input me-2" name="${inputName}" value="${inputValue}">
                 <input type="text" class="form-control glass-input" name="choices_${questionNum}[]" placeholder="Javob varianti ${choiceCount + 1}">
                 <button type="button" class="btn btn-outline-danger btn-sm ms-2 remove-choice">
                     <i class="fas fa-times"></i>
@@ -283,11 +389,207 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     
+    // Savollarni aralashtirish funksiyasi
+    function shuffleQuestions() {
+        const container = document.getElementById('questionsContainer');
+        const questions = Array.from(container.querySelectorAll('.question-item'));
+        
+        if (questions.length < 2) {
+            alert('Aralashtirish uchun kamida 2 ta savol bo\'lishi kerak!');
+            return;
+        }
+        
+        // Fisher-Yates shuffle algoritmi
+        for (let i = questions.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [questions[i], questions[j]] = [questions[j], questions[i]];
+        }
+        
+        // Savollarni yangi tartibda qo'shish
+        questions.forEach(question => {
+            container.appendChild(question);
+        });
+        
+        // Savol raqamlarini yangilash
+        updateQuestionNumbers();
+        
+        // Animatsiya efekti
+        const btn = document.getElementById('shuffleQuestionsBtn');
+        btn.classList.add('btn-success');
+        btn.classList.remove('btn-warning');
+        setTimeout(() => {
+            btn.classList.remove('btn-success');
+            btn.classList.add('btn-warning');
+        }, 500);
+    }
+    
+    // Variantlarni aralashtirish funksiyasi
+    function shuffleChoices(button) {
+        const questionItem = button.closest('.question-item');
+        const choiceItems = questionItem.querySelector('.choice-items');
+        const choices = Array.from(choiceItems.querySelectorAll('.choice-item'));
+        
+        if (choices.length < 2) {
+            alert('Aralashtirish uchun kamida 2 ta variant bo\'lishi kerak!');
+            return;
+        }
+        
+        // To'g'ri javobni saqlash
+        const questionNum = questionItem.querySelector('.question-number').textContent;
+        const questionType = questionItem.querySelector('.question-type').value;
+        let correctIndex = -1;
+        
+        if (questionType === 'single_choice') {
+            const correctRadio = questionItem.querySelector(`input[name="correct_choice_${questionNum}"]:checked`);
+            if (correctRadio) {
+                correctIndex = choices.findIndex(choice => choice.contains(correctRadio));
+            }
+        } else if (questionType === 'multiple_choice') {
+            // Multiple choice uchun barcha tanlangan checkbox'larni saqlash
+            const checkedBoxes = Array.from(questionItem.querySelectorAll(`input[name^="correct_choice_${questionNum}_"]:checked`));
+            correctIndex = checkedBoxes.map(box => {
+                const name = box.name;
+                const match = name.match(/_(\d+)$/);
+                return match ? parseInt(match[1]) : -1;
+            });
+        }
+        
+        // Fisher-Yates shuffle algoritmi
+        for (let i = choices.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [choices[i], choices[j]] = [choices[j], choices[i]];
+        }
+        
+        // Variantlarni yangi tartibda qo'shish
+        choices.forEach(choice => {
+            choiceItems.appendChild(choice);
+        });
+        
+        // To'g'ri javobni qayta o'rnatish
+        if (questionType === 'single_choice' && correctIndex >= 0) {
+            const newCorrectIndex = choices.findIndex((choice, idx) => idx === correctIndex);
+            if (newCorrectIndex >= 0) {
+                const newCorrectRadio = choices[newCorrectIndex].querySelector(`input[name="correct_choice_${questionNum}"]`);
+                if (newCorrectRadio) {
+                    newCorrectRadio.checked = true;
+                }
+            }
+        } else if (questionType === 'multiple_choice' && Array.isArray(correctIndex)) {
+            // Multiple choice uchun checkbox'larni qayta o'rnatish
+            correctIndex.forEach((oldIdx, idx) => {
+                if (oldIdx >= 0 && oldIdx < choices.length) {
+                    const newChoice = choices[oldIdx];
+                    const checkbox = newChoice.querySelector(`input[name^="correct_choice_${questionNum}_"]`);
+                    if (checkbox) {
+                        checkbox.checked = true;
+                    }
+                }
+            });
+        }
+        
+        // Animatsiya efekti
+        button.classList.add('btn-success');
+        button.classList.remove('btn-outline-warning');
+        setTimeout(() => {
+            button.classList.remove('btn-success');
+            button.classList.add('btn-outline-warning');
+        }, 500);
+    }
+    
+    // Savol raqamlarini yangilash funksiyasi
+    function updateQuestionNumbers() {
+        const questions = document.querySelectorAll('.question-item');
+        questions.forEach((question, index) => {
+            const questionNum = question.querySelector('.question-number');
+            const oldNum = questionNum.textContent;
+            const newNum = index + 1;
+            
+            if (oldNum !== newNum.toString()) {
+                questionNum.textContent = newNum;
+                
+                // Name attributelarini yangilash
+                const inputs = question.querySelectorAll('input, select, textarea');
+                inputs.forEach(input => {
+                    if (input.name) {
+                        // Eski raqamni yangi raqam bilan almashtirish
+                        input.name = input.name.replace(`_${oldNum}`, `_${newNum}`);
+                        input.name = input.name.replace(`_${oldNum}_`, `_${newNum}_`);
+                    }
+                });
+            }
+        });
+    }
+    
     // Form yuborish
     document.getElementById('createTestForm').addEventListener('submit', function(e) {
         e.preventDefault();
         
+        // Form ma'lumotlarini tekshirish
+        const title = document.getElementById('testTitle').value.trim();
+        const subject = document.getElementById('testSubject').value.trim();
+        const grade = document.getElementById('testGrade').value;
+        
+        if (!title || !subject || !grade) {
+            alert('Iltimos, barcha majburiy maydonlarni to\'ldiring!');
+            return;
+        }
+        
+        // Savollar mavjudligini tekshirish
+        const questionItems = document.querySelectorAll('.question-item');
+        if (questionItems.length === 0) {
+            alert('Kamida bitta savol qo\'shilishi kerak!');
+            return;
+        }
+        
+        // Har bir savolni tekshirish
+        let hasError = false;
+        let errorMessage = '';
+        
+        questionItems.forEach((item, index) => {
+            const questionText = item.querySelector('textarea[name="question_text[]"]').value.trim();
+            const questionType = item.querySelector('.question-type').value;
+            
+            if (!questionText) {
+                hasError = true;
+                errorMessage = `Savol ${index + 1} matni bo'sh bo'lishi mumkin emas!`;
+                return;
+            }
+            
+            if (questionType !== 'text_answer') {
+                const choices = item.querySelectorAll('input[name^="choices_"]');
+                const validChoices = Array.from(choices).filter(c => c.value.trim()).length;
+                
+                if (validChoices < 2) {
+                    hasError = true;
+                    errorMessage = `Savol ${index + 1} uchun kamida 2 ta javob varianti bo'lishi kerak!`;
+                    return;
+                }
+                
+                // Single choice uchun to'g'ri javob tekshirish
+                if (questionType === 'single_choice') {
+                    const correctChoice = item.querySelector(`input[name="correct_choice_${index + 1}"]:checked`);
+                    if (!correctChoice) {
+                        hasError = true;
+                        errorMessage = `Savol ${index + 1} uchun to'g'ri javob tanlanishi kerak!`;
+                        return;
+                    }
+                }
+            }
+        });
+        
+        if (hasError) {
+            alert(errorMessage);
+            return;
+        }
+        
+        // FormData yaratish
         const formData = new FormData(this);
+        
+        // Loading ko'rsatish
+        const submitBtn = this.querySelector('button[type="submit"]');
+        const originalText = submitBtn.innerHTML;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saqlanmoqda...';
         
         fetch('/tests/create/', {
             method: 'POST',
@@ -300,14 +602,18 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(data => {
             if (data.success) {
                 alert('Test muvaffaqiyatli yaratildi!');
-                window.location.href = '/accounts/dashboard/';
+                window.location.href = '/tests/';
             } else {
                 alert('Xatolik yuz berdi: ' + (data.error || 'Noma\'lum xatolik'));
             }
         })
         .catch(error => {
             console.error('Error:', error);
-            alert('Xatolik yuz berdi!');
+            alert('Xatolik yuz berdi: ' + error.message);
+        })
+        .finally(() => {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalText;
         });
     });
 });
